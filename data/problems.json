@@ -1,0 +1,91 @@
+[
+ {
+  "id": "q01",
+  "number": 1,
+  "title": "Count and mask bits",
+  "difficulty": "Easy",
+  "topic": "Bits & registers",
+  "source": "Reported",
+  "status": "solved",
+  "date": "2026-12-15",
+  "time": "O(w)",
+  "space": "O(1)",
+  "tags": [
+   "bit manipulation",
+   "masking"
+  ],
+  "sections": [
+   {
+    "title": "Question",
+    "body": "Write two functions:\n\n- `count_set_bits(x)` returns the number of 1 bits in `x`.\n- `mask_bits(x, lsb, width)` returns the `width`-bit field that starts at bit `lsb`.\n\n```\ncount_set_bits(0b1011)          -> 3\ncount_set_bits(0)               -> 0\nmask_bits(0xABCD1234, 8, 8)     -> 0x12\nmask_bits(0xABCD1234, 28, 4)    -> 0xA\n```"
+   },
+   {
+    "title": "My Answer",
+    "body": "```python\ndef count_set_bits(x):\n    cnt = 0\n    while (x):\n        cnt += x & 1\n        x = x >> 1\n    return cnt\n\n\ndef mask_bits(x, lsb, width):\n    x = x >> lsb\n    mask = (1 << width) - 1\n    return mask & x\n```\n\nResult: correct on all examples."
+   },
+   {
+    "title": "Clean Version",
+    "body": "```python\ndef count_set_bits(x, width=32):\n    x &= (1 << width) - 1      # treat x as an unsigned width-bit value\n    count = 0\n    while x:\n        x &= x - 1             # clears the lowest set bit\n        count += 1\n    return count\n\n\ndef mask_bits(x, lsb, width):\n    return (x >> lsb) & ((1 << width) - 1)\n```"
+   },
+   {
+    "title": "Complexity",
+    "body": "- `count_set_bits`, shift version: **O(w)**, one loop per bit up to the highest set bit (w = word width).\n- `count_set_bits`, `x & (x - 1)` version: **O(k)**, one loop per *set* bit.\n- `mask_bits`: **O(1)**.\n- Space: **O(1)**."
+   },
+   {
+    "title": "Tips",
+    "body": "- **Field extract pattern:** shift down first, then mask: `(x >> lsb) & ((1 << width) - 1)`.\n- `(1 << width) - 1` gives `width` ones. `0xFFFF` is 16 ones; `0x1111` is not.\n- `x & (x - 1)` clears the lowest set bit. It also tests for a power of two: `x > 0 and x & (x - 1) == 0`.\n- Python ints have no fixed width. Mask to the word size (`x & 0xFFFFFFFF`) whenever the hardware width matters."
+   },
+   {
+    "title": "Follow-ups",
+    "body": "### What is the complexity of your bit count?\nO(w): it loops once per bit position up to the highest set bit, so at most 32 times for a 32-bit word.\n\n### Can you make it proportional to the number of set bits?\nYes. `x &= x - 1` clears the lowest set bit each time, so the loop runs once per set bit (Kernighan's method). For many words, a 256-entry lookup table (one count per byte) is faster still.\n\n### What happens if x is negative?\nIn Python, `-1 >> 1` is still `-1`, so `while x:` never ends. Mask first: `x &= 0xFFFFFFFF`. In C, right-shifting a negative signed value is implementation-defined, so use `unsigned` / `uint32_t` for bit work."
+   }
+  ]
+ },
+ {
+  "id": "q02",
+  "number": 2,
+  "title": "Register table lookup",
+  "difficulty": "Easy",
+  "topic": "Bits & registers",
+  "source": "Reported",
+  "status": "solved",
+  "date": "2026-12-15",
+  "time": "O(n)",
+  "space": "O(n)",
+  "tags": [
+   "bit masking",
+   "hash set",
+   "edge cases"
+  ],
+  "sections": [
+   {
+    "title": "Question",
+    "body": "You read a table of 32-bit registers from hardware. The low 16 bits of each register are a device ID, and bit 31 is a VALID flag.\n\n```python\nregs = [0x8000_1A2B, 0x0000_FFFF, 0x8000_00C0, 0x8000_1A2B]\n```\n\n1. `get_id(regs, i)` returns the ID at index `i`, or `None` if that entry isn't valid.\n   `get_id(regs, 0) == 0x1A2B`, `get_id(regs, 1) is None`\n2. `find_index(regs, dev_id)` returns the first valid index holding `dev_id`, or `-1`.\n3. `duplicate_ids(regs)` returns the IDs that appear in more than one valid entry: `[0x1A2B]`."
+   },
+   {
+    "title": "My Answer",
+    "body": "```python\ndef get_id(regs, i):\n    if not 0 <= i <= len(regs)-1:\n        return None\n    reg = regs[i]\n    valid = (reg >> 31) & 1\n    mask = 0x0000_FFFF\n    if valid:\n        return reg & mask\n    else:\n        return None\n\ndef find_index(regs, dev_id):\n    mask = 0x0000_FFFF\n    for i in range(0, len(regs)):\n        id = regs[i] & mask\n        valid = (regs[i] >> 31) & 1\n        if(valid and id == dev_id):\n            return i\n    return -1\n\ndef duplicate_ids(regs):\n    seen = set()\n    mask = 0x0000_FFFF\n    dups = set()\n    for reg in regs:\n        dev = reg & mask\n        valid = (reg >> 31) & 1\n        if(not valid):\n            pass\n        elif( dev not in seen):\n            seen.add(dev)\n        else:\n            dups.add(dev)\n    return sorted(dups)\n```\n\nResult: passes all 15 checks (examples, last index, one past the end, negative index, ID repeated 3 times, invalid entries ignored, empty table). Took 5 rounds."
+   },
+   {
+    "title": "Clean Version",
+    "body": "```python\nID_MASK = 0xFFFF\n\n\ndef _valid(reg):\n    return (reg >> 31) & 1\n\n\ndef _dev_id(reg):\n    return reg & ID_MASK\n\n\ndef get_id(regs, i):\n    if not 0 <= i < len(regs):\n        return None\n    reg = regs[i]\n    return _dev_id(reg) if _valid(reg) else None\n\n\ndef find_index(regs, dev_id):\n    for i, reg in enumerate(regs):\n        if _valid(reg) and _dev_id(reg) == dev_id:\n            return i\n    return -1\n\n\ndef duplicate_ids(regs):\n    seen, dups = set(), set()\n    for reg in regs:\n        if not _valid(reg):\n            continue\n        dev = _dev_id(reg)\n        if dev in seen:\n            dups.add(dev)\n        seen.add(dev)\n    return sorted(dups)\n\n\ndef build_index(regs):\n    \"\"\"Follow-up: many lookups. Build once in O(n), then each lookup is O(1).\"\"\"\n    index = {}\n    for i, reg in enumerate(regs):\n        if _valid(reg):\n            index.setdefault(_dev_id(reg), i)\n    return index\n```"
+   },
+   {
+    "title": "Complexity",
+    "body": "- `get_id`: **O(1)**.\n- `find_index`: **O(n)** per lookup.\n- `duplicate_ids`: **O(n)** time, **O(n)** space for the sets (plus O(d log d) to sort d duplicates).\n- With `build_index`: O(n) once, then **O(1)** per lookup."
+   },
+   {
+    "title": "Mistakes I Made",
+    "body": "1. **Hex vs binary mask:** wrote `0x0000_1111` (bits 0, 4, 8, 12) for a 16-bit mask. Correct: `0xFFFF`.\n2. **Read two bits instead of one:** `reg >> 30` includes bit 30. Correct: `(reg >> 31) & 1`.\n3. **Forgot to `return`** from `duplicate_ids`.\n4. **Variable named `id`:** after renaming it to `dev`, one leftover `id` silently referred to Python's built-in `id()` function, so no duplicate was ever found. No error was raised.\n5. **Off-by-one:** `i <= len(regs)` let `i == len(regs)` through and crashed.\n6. Returned a `set` where the question asked for a list (order not fixed)."
+   },
+   {
+    "title": "Tips",
+    "body": "- Never name variables `id`, `list`, `max`, `sum`, `type`: they hide built-ins and turn typos into silent wrong answers.\n- Test boundaries: index `0`, the **last valid index**, **one past the end**, and `-1` (Python allows negative indexes silently).\n- Put repeated bit logic in small helpers (`_valid`, `_dev_id`) so a bug is fixed in one place.\n- Use `enumerate`, not `range(0, len(...))`. Drop parentheses around `if` conditions.\n- Return a sorted list when order doesn't matter but the output must be predictable.\n- Before saying \"done\", trace one example by hand per function. In LiveCode you can't run code."
+   },
+   {
+    "title": "Follow-ups",
+    "body": "### What if i is out of range?\nDecide and say it out loud: return `None` (a bad index looks like an invalid entry) or raise `IndexError` (a caller bug shows up immediately). Either way, check `0 <= i < len(regs)` first, because `regs[-1]` would silently return the last register.\n\n### What if the table has a million entries and you look up many IDs?\nEach `find_index` is O(n). Build a dict `{dev_id: first_valid_index}` once in O(n); each lookup is then O(1). See `build_index` above.\n\n### Why `& 1` after the shift?\nPython ints are unbounded and a register value might carry extra high bits. `& 1` guarantees exactly one bit is read. Never assume the upper bits are zero."
+   }
+  ]
+ }
+]
