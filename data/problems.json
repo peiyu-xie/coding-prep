@@ -87,5 +87,54 @@
     "body": "### What if i is out of range?\nDecide and say it out loud: return `None` (a bad index looks like an invalid entry) or raise `IndexError` (a caller bug shows up immediately). Either way, check `0 <= i < len(regs)` first, because `regs[-1]` would silently return the last register.\n\n### What if the table has a million entries and you look up many IDs?\nEach `find_index` is O(n). Build a dict `{dev_id: first_valid_index}` once in O(n); each lookup is then O(1). See `build_index` above.\n\n### Why `& 1` after the shift?\nPython ints are unbounded and a register value might carry extra high bits. `& 1` guarantees exactly one bit is read. Never assume the upper bits are zero."
    }
   ]
+ },
+ {
+  "id": "q03",
+  "number": 3,
+  "title": "Decode a link status register",
+  "difficulty": "Easy",
+  "topic": "Bits & registers",
+  "source": "Validation-style",
+  "status": "solved",
+  "date": "2026-12-16",
+  "time": "O(1)",
+  "space": "O(1)",
+  "tags": [
+   "bit fields",
+   "masking",
+   "match/case",
+   "fallback",
+   "dict"
+  ],
+  "sections": [
+   {
+    "title": "Question",
+    "body": "A PCIe-style status register has these fields:\n\n| Bits | Field | Meaning |\n|---|---|---|\n| 3:0 | SPEED | 1=Gen1, 2=Gen2, 3=Gen3, 4=Gen4, 5=Gen5 |\n| 9:4 | WIDTH | number of lanes (1, 2, 4, 8, 16 are legal) |\n| 11 | TRAINING | 1 = link still training |\n| 13 | LINK_UP | 1 = link up |\n\nWrite `decode(reg)` that returns a dict, and `check(reg, exp_speed, exp_width)` that returns a list of problem strings (empty if the link is healthy).\n\n```\ndecode(0x2104)  -> {\"speed\": \"Gen4\", \"width\": 16, \"training\": False, \"link_up\": True}\ncheck(0x2104, \"Gen4\", 16) -> []\ncheck(0x2044, \"Gen4\", 16) -> [\"width 4, expected 16\"]\ncheck(0x0004, \"Gen4\", 16) -> [\"link down\", \"width 0, expected 16\"]   # order up to you\n```"
+   },
+   {
+    "title": "My Answer",
+    "body": "```python\ndef decode(reg):\n    PCIe_dic = {}\n    speed = reg & ((1 << 4)-1)\n    width = (reg >> 4) & ((1<<6)-1)\n    training = (reg >> 11) & 1\n    link_up = (reg >> 13) & 1\n\n    \n    match speed:\n        case 1:\n            PCIe_dic['speed'] = \"Gen1\"\n        case 2:\n            PCIe_dic['speed'] = \"Gen2\"\n        case 3:\n            PCIe_dic['speed'] = \"Gen3\"\n        case 4:\n            PCIe_dic['speed'] = \"Gen4\"\n        case 5:\n            PCIe_dic['speed'] = \"Gen5\"\n        case _:\n            PCIe_dic['speed'] = f\"unknown({speed})\"\n\n\n    PCIe_dic['width'] = width\n    PCIe_dic['training'] = True if training else False\n    PCIe_dic['link_up'] = True if link_up else False\n\n    return PCIe_dic\n\ndef check(reg, exp_speed, exp_width):\n    PCIe_actual = decode(reg)\n    problems = []\n\n    if(exp_width != PCIe_actual['width']):\n        problems.append(f\"width {PCIe_actual['width']}, expected {exp_width}\")\n    if(PCIe_actual['speed'].startswith(\"unknown\")):\n        problems.append(f\"unknown speed dode {reg & 0xF}\")\n    elif(exp_speed != PCIe_actual['speed']):\n        problems.append(f\"speed {PCIe_actual['speed']}, expected {exp_speed}\")\n    if(not PCIe_actual['link_up']):\n        problems.append(f\"link down\")\n\n    return problems\n```\n\nResult: passes the examples plus a wrong speed (Gen2), Gen5, and an unknown speed code (7). Took 4 rounds."
+   },
+   {
+    "title": "Clean Version",
+    "body": "```python\nSPEEDS = {1: \"Gen1\", 2: \"Gen2\", 3: \"Gen3\", 4: \"Gen4\", 5: \"Gen5\"}\nLEGAL_WIDTHS = {1, 2, 4, 8, 16}\n\n\ndef field(reg, msb, lsb):\n    \"\"\"Extract bits msb:lsb (inclusive).\"\"\"\n    width = msb - lsb + 1\n    return (reg >> lsb) & ((1 << width) - 1)\n\n\ndef decode(reg):\n    code = field(reg, 3, 0)\n    return {\n        \"speed\": SPEEDS.get(code, f\"unknown({code})\"),\n        \"width\": field(reg, 9, 4),\n        \"training\": bool(field(reg, 11, 11)),\n        \"link_up\": bool(field(reg, 13, 13)),\n    }\n\n\ndef check(reg, exp_speed, exp_width):\n    d = decode(reg)\n    problems = []\n    if not d[\"link_up\"]:\n        problems.append(\"link down\")\n    if d[\"training\"]:\n        problems.append(\"still training\")\n    if d[\"speed\"] != exp_speed:\n        problems.append(f\"speed {d['speed']}, expected {exp_speed}\")\n    if d[\"width\"] not in LEGAL_WIDTHS:\n        problems.append(f\"illegal width {d['width']}\")\n    if d[\"width\"] != exp_width:\n        problems.append(f\"width {d['width']}, expected {exp_width}\")\n    return problems\n```"
+   },
+   {
+    "title": "Complexity",
+    "body": "- `decode` and `check`: **O(1)** time and space. A fixed number of shifts and masks, whatever the register value."
+   },
+   {
+    "title": "Mistakes I Made",
+    "body": "1. **`(1<<5)` used as a mask.** That is just the number 32 (one bit), so `& 32` kept only bit 5 and every width came out 0. A mask for `w` bits is `(1 << w) - 1`.\n2. **Wrong field size:** bits 9:4 is **6** bits wide (msb − lsb + 1), not 5.\n3. **Never compared the speed:** `exp_speed` was passed in but unused, so a link trained to Gen2 instead of Gen4 passed.\n4. **No fallback for unknown codes:** Gen5 had no `case`, and any other code left the dict without a `speed` key, so `check` crashed with `KeyError`. Fixed with `case _:`.\n5. **Dropped `return problems`** while editing, so `check` returned `None` (same slip as Q2).\n6. Copy-paste message: the speed problem first said `\"width ...\"`. (One typo left in the final message: \"dode\".)"
+   },
+   {
+    "title": "Tips",
+    "body": "- Bit field `msb:lsb`: `(reg >> lsb) & ((1 << (msb - lsb + 1)) - 1)`. Write the width calculation out loud.\n- Write a tiny `field(reg, msb, lsb)` helper once; every field then reads like the spec table.\n- Always give a **fallback** for codes you don't recognise: `case _:` in a `match`, or `dict.get(code, default)`. A garbage register value is exactly the bug a validation script must report, not crash on.\n- Make sure every key the caller reads is always set, whatever path the code took.\n- `bool(x)` instead of `True if x else False`.\n- After copy-pasting a line, re-read the message text and the variable names in it."
+   },
+   {
+    "title": "Follow-ups",
+    "body": "### How do you handle an unknown SPEED code like 7?\nDon't crash and don't silently skip it. Decode it to something like `\"unknown(7)\"` with `dict.get(code, f\"unknown({code})\")` or `case _:`, then report it as a problem in `check`. Keeping the raw code in the message helps whoever debugs it.\n\n### Illegal widths like 3?\nCheck membership in `{1, 2, 4, 8, 16}` and report `\"illegal width 3\"` separately from the expected-vs-actual mismatch: an illegal value points at a decode or hardware bug, a legal-but-wrong one points at link training (e.g. a lane that didn't come up).\n\n### Should a link that is still training count as healthy?\nNo. If TRAINING is set, the speed and width fields may not have settled yet. Report `\"still training\"`; in a real test you'd poll with a timeout until training clears, then check speed and width.\n\n### Why might width come up as 8 when you expected 16?\nThe link trained down: a bad lane, a signal-integrity problem, or a lane-reversal issue on the board. In validation you'd check the per-lane status and the LTSSM state next."
+   }
+  ]
  }
 ]
