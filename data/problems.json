@@ -136,5 +136,54 @@
     "body": "### How do you handle an unknown SPEED code like 7?\nDon't crash and don't silently skip it. Decode it to something like `\"unknown(7)\"` with `dict.get(code, f\"unknown({code})\")` or `case _:`, then report it as a problem in `check`. Keeping the raw code in the message helps whoever debugs it.\n\n### Illegal widths like 3?\nCheck membership in `{1, 2, 4, 8, 16}` and report `\"illegal width 3\"` separately from the expected-vs-actual mismatch: an illegal value points at a decode or hardware bug, a legal-but-wrong one points at link training (e.g. a lane that didn't come up).\n\n### Should a link that is still training count as healthy?\nNo. If TRAINING is set, the speed and width fields may not have settled yet. Report `\"still training\"`; in a real test you'd poll with a timeout until training clears, then check speed and width.\n\n### Why might width come up as 8 when you expected 16?\nThe link trained down: a bad lane, a signal-integrity problem, or a lane-reversal issue on the board. In validation you'd check the per-lane status and the LTSSM state next."
    }
   ]
+ },
+ {
+  "id": "q06",
+  "number": 6,
+  "title": "Count error types in a log",
+  "difficulty": "Easy",
+  "topic": "Logs & parsing",
+  "source": "Reported",
+  "status": "solved",
+  "date": "2026-12-20",
+  "time": "O(n + k log k)",
+  "space": "O(k)",
+  "tags": [
+   "file streaming",
+   "split",
+   "dict.get",
+   "sorted with key",
+   "lambda"
+  ],
+  "sections": [
+   {
+    "title": "Question",
+    "body": "A log has lines in the format `YYYY-MM-DD HH:MM:SS LEVEL [board] message`. Some lines are malformed.\n\n```\n2026-12-20 10:00:01 INFO [board3] test_hbm_rw start\n2026-12-20 10:00:05 ERROR [board3] ECC_UNCORRECTABLE addr=0x00A0 bank=2\n2026-12-20 10:00:06 WARN [board1] TEMP_HIGH temp=91C\n2026-12-20 10:00:09 ERROR [board1] PCIE_LINK_DOWN lane=7\n2026-12-20 10:00:10 ERROR [board3] ECC_UNCORRECTABLE addr=0x00A4 bank=2\n2026-12-20 10:00:12 INFO [board1] test_pcie_link retry\n2026-12-20 10:00:15 ERROR [board2] TIMEOUT op=dma_copy\ncorrupted line ### \n2026-12-20 10:00:20 ERROR [board3] ECC_CORRECTABLE addr=0x0100 bank=0\n2026-12-20 10:00:21 INFO [board3] test_hbm_rw done\n```\n\nRead the log from a file path. Print each ERROR type and its count, most common first; break ties alphabetically.\n\n```\nECC_UNCORRECTABLE 2\nECC_CORRECTABLE 1\nPCIE_LINK_DOWN 1\nTIMEOUT 1\n```"
+   },
+   {
+    "title": "My Answer",
+    "body": "```python\ndef count_errors(path):\n    counts = {}\n    with open(path) as f:\n        for line in f:\n            parts = line.split()\n            if len(parts) < 5:                  # (1) skip malformed lines: too few pieces\n                continue\n            if parts[2] != \"ERROR\":                  # (2) skip lines that aren't ERROR\n                continue\n            err_type = parts[4]           # (3) which index is the error type?\n            counts[err_type] = counts.get(err_type, 0) + 1   # (4) the .get counting pattern\n    for name, n in sorted(counts.items(), key=lambda kv: (-kv[1], kv[0])):   # (5) the two-rule sort\n        print(name, n)\n\ncount_errors(\"Part_B_logs.txt\")\n```\n\nResult: prints the expected output. Also tested: an ERROR line with no `key=value` (counted), a line that is just `ERROR` and a blank line (skipped), lowercase `error` (skipped), an empty file (prints nothing). Took 3 rounds."
+   },
+   {
+    "title": "Clean Version",
+    "body": "```python\nfrom collections import Counter, defaultdict\n\n\ndef count_errors(path):\n    counts = Counter()\n    with open(path) as f:\n        for line in f:                      # streams: works on a 50 GB file\n            parts = line.split()\n            # 0 date, 1 time, 2 level, 3 [board], 4 type, 5+ key=value\n            if len(parts) < 5 or parts[2] != \"ERROR\":\n                continue\n            counts[parts[4]] += 1\n    return sorted(counts.items(), key=lambda kv: (-kv[1], kv[0]))\n\n\ndef count_errors_per_board(path):\n    \"\"\"Follow-up: counts per board.\"\"\"\n    per_board = defaultdict(Counter)\n    with open(path) as f:\n        for line in f:\n            parts = line.split()\n            if len(parts) < 5 or parts[2] != \"ERROR\":\n                continue\n            board = parts[3].strip(\"[]\")\n            per_board[board][parts[4]] += 1\n    return {b: dict(c) for b, c in per_board.items()}\n\n\nif __name__ == \"__main__\":\n    for name, n in count_errors(\"log.txt\"):\n        print(name, n)\n```"
+   },
+   {
+    "title": "Complexity",
+    "body": "- **Time:** O(n) to read n lines, plus O(k log k) to sort k distinct error types. k is tiny, so it's effectively O(n).\n- **Space:** O(k) for the counts. Reading line by line keeps the file itself out of memory."
+   },
+   {
+    "title": "Mistakes I Made",
+    "body": "1. **Counted indexes from 1.** Used `parts[3]` for the level and `parts[5]` for the type; Python counts from 0, so they're `parts[2]` and `parts[4]`. Index 5 was the address field.\n2. **`parts.len()`**: `len` is a function, `len(parts)`.\n3. **`is not \"ERROR\"` instead of `!= \"ERROR\"`.** `is` compares object identity, not text. A string made by `split()` is never the same object as the literal, so *every* line was skipped and the output was empty, with only a SyntaxWarning as a clue.\n4. **Called `.get` on the value** (`counts[err_type].get(...)`) instead of on the dict (`counts.get(...)`).\n5. **Incomplete lambda:** `lambda counts` and then `lambda (-kv[1], kv[0])`. The form is `lambda name: expression`.\n6. **Length check too strict at first** (`< 6`): would have dropped a valid ERROR line with no `key=value` after the type."
+   },
+   {
+    "title": "Tips",
+    "body": "- Before writing any index, write one real line's `split()` in a comment and **number the pieces from 0**.\n- The minimum length = (highest index you read) + 1.\n- `==` / `!=` for values; `is` / `is not` only for `None`.\n- Counting: `d[k] = d.get(k, 0) + 1`, or `Counter()` and `c[k] += 1`.\n- Two-rule sort: `key=lambda kv: (-kv[1], kv[0])`: negate the number to get high→low while text stays A→Z.\n- Return the sorted list and print outside: easier to test than a function that only prints."
+   },
+   {
+    "title": "Follow-ups",
+    "body": "### The file is 50 GB. Does your code still work?\nYes, because `for line in f` reads one line at a time; memory stays at one line plus the counts. `f.read()` or `f.readlines()` would load the whole file and run out of memory.\n\n### Count per board too.\nUse a dict of counters keyed by board: `per_board[board][type] += 1`, with the board from `parts[3].strip(\"[]\")`. See `count_errors_per_board` above.\n\n### Should lowercase `error` count?\nAsk the interviewer. If yes, compare `parts[2].upper() != \"ERROR\"`. Saying the assumption out loud is the point.\n\n### What should happen to malformed lines?\nSkipping silently can hide a real problem (a corrupted log). In a real tool, count the skipped lines and report how many, e.g. \"skipped 1 malformed line\"."
+   }
+  ]
  }
 ]
