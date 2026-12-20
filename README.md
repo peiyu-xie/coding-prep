@@ -13,6 +13,10 @@ A small static site that records the coding questions I've practiced: the questi
 2. Run `python build.py` to regenerate `data/problems.json`.
 3. Commit and push. GitHub Pages updates in about a minute.
 
+## Reference pages
+
+`notes/data-structures.md` and `notes/functions.md` are Python cheat sheets, shown at `#/notes/data-structures` and `#/notes/functions`. Edit the markdown and push; no build step. Each `## ` heading becomes a card and a link at the top of the page. To add another page, add its file to `notes/` and its name to `NOTES` in `app.js`.
+
 ## Run locally
 
 ```

@@ -237,12 +237,30 @@ details.followup > div { padding: 0 14px 6px; }
   font-size: 13px; color: var(--muted); padding-top: 18px; padding-bottom: 28px; border-top: 1px solid var(--border);
 }
 
+
+/* reference notes pages */
+.note-intro { color: var(--muted); margin: 0 0 14px; }
+.note-intro p { margin: 0; }
+.toc { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 18px; }
+.toc a {
+  font-size: 13px; padding: 3px 10px; border-radius: 999px;
+  border: 1px solid var(--border); background: var(--surface); color: var(--muted);
+}
+.toc a:hover { color: var(--text); text-decoration: none; border-color: var(--accent); }
+.section.note { scroll-margin-top: 70px; }
+.section.note > h2 { font-size: 17px; text-transform: none; letter-spacing: 0; color: var(--text); }
+
 @media (max-width: 640px) {
   .stats { grid-template-columns: repeat(2, 1fr); }
   .topnav { gap: 10px; font-size: 13px; }
   .brand { font-size: 14px; white-space: nowrap; gap: 8px; }
   .topnav a:first-child { display: none; }   /* the logo already links home */
+  .topnav .wide, .topnav .gh { display: none; }
   .hero h1, .detail-title { font-size: 22px; }
   .section { padding: 2px 14px 10px; }
   .count { margin-left: 0; width: 100%; }
+}
+
+@media (max-width: 430px) {
+  .brand-text { display: none; }   /* keep the </> logo; room for the nav */
 }

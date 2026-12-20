@@ -234,6 +234,12 @@
       (next ? '<a href="#/p/' + esc(next.id) + '">Q' + next.number + ". " + esc(next.title) + " →</a>" : "<span></span>") +
       "</nav>";
 
+    decorateCode();
+    window.scrollTo(0, 0);
+  }
+
+  // Syntax highlighting + copy buttons for every code block in the view.
+  function decorateCode() {
     app.querySelectorAll("pre code").forEach(function (block) {
       if (window.hljs) hljs.highlightElement(block);
       var btn = document.createElement("button");
@@ -246,7 +252,54 @@
       });
       block.parentNode.appendChild(btn);
     });
-    window.scrollTo(0, 0);
+  }
+
+  // ---------- reference notes (notes/<slug>.md) ----------
+  var NOTES = {
+    "data-structures": "Python Data Structures",
+    "functions": "Common Python Functions"
+  };
+  var noteCache = {};
+
+  function renderNote(name, anchor) {
+    if (!NOTES[name]) {
+      app.innerHTML = '<p class="crumbs"><a href="#/">Problems</a></p><p>Page not found.</p>';
+      return;
+    }
+    document.title = NOTES[name] + " · Coding Prep Log";
+    var show = function (text) {
+      // "# Title", an intro, then one card per "## " section.
+      var parts = text.split(/^## /m);
+      var head = parts.shift();
+      var title = (head.match(/^# (.+)$/m) || [, NOTES[name]])[1];
+      var intro = head.replace(/^# .+$/m, "").trim();
+      var secs = parts.map(function (part) {
+        var nl = part.indexOf("\n");
+        var h = (nl < 0 ? part : part.slice(0, nl)).trim();
+        return { title: h, id: slug(h), body: nl < 0 ? "" : part.slice(nl + 1) };
+      });
+      var other = Object.keys(NOTES).filter(function (k) { return k !== name; })[0];
+      app.innerHTML =
+        '<p class="crumbs"><a href="#/">Problems</a> / Reference</p>' +
+        '<h1 class="detail-title">' + esc(title) + "</h1>" +
+        (intro ? '<div class="note-intro">' + md(intro) + "</div>" : "") +
+        '<nav class="toc" aria-label="On this page">' + secs.map(function (s) {
+          return '<a href="#/notes/' + name + "/" + s.id + '">' + esc(s.title) + "</a>";
+        }).join("") + "</nav>" +
+        secs.map(function (s) {
+          return '<section class="section note" id="sec-' + s.id + '"><h2>' + esc(s.title) + "</h2>" + md(s.body) + "</section>";
+        }).join("") +
+        '<nav class="pager"><span></span><a href="#/notes/' + other + '">' + esc(NOTES[other]) + " →</a></nav>";
+      decorateCode();
+      var target = anchor && document.getElementById("sec-" + anchor);
+      if (target) target.scrollIntoView(); else window.scrollTo(0, 0);
+    };
+    if (noteCache[name]) return show(noteCache[name]);
+    app.innerHTML = '<p class="muted">Loading…</p>';
+    fetch("notes/" + name + ".md", { cache: "no-cache" })
+      .then(function (r) { if (!r.ok) throw new Error(r.status); return r.text(); })
+      .then(function (text) { noteCache[name] = text; show(text); })
+      .catch(function (err) { app.innerHTML = "<p>Could not load this page (" + esc(err.message) + ").</p>"; });
   }
 
   // ---------- router ----------
@@ -254,6 +307,10 @@
     var h = location.hash.replace(/^#\/?/, "");
     if (h.indexOf("p/") === 0) return renderDetail(decodeURIComponent(h.slice(2)));
     if (h === "topics") return renderTopics();
+    if (h.indexOf("notes/") === 0) {
+      var bits = h.slice(6).split("/");
+      return renderNote(bits[0], bits[1]);
+    }
     if (h.indexOf("topic/") === 0) return openTopic(h.slice(6));
     renderList();
   }
