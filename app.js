@@ -6,7 +6,7 @@
   var DIFF_ORDER = { Easy: 0, Medium: 1, Hard: 2 };
   var STATUS_LABEL = { solved: "Solved", review: "Needs review", todo: "To do" };
   // Section order on a problem page; anything else follows in file order.
-  var SECTION_ORDER = ["question", "my answer", "clean version", "complexity", "tips", "mistakes i made", "follow-ups"];
+  var SECTION_ORDER = ["question", "my answer", "line by line", "clean version", "complexity", "tips", "mistakes i made", "follow-ups"];
 
   // ---------- helpers ----------
   function esc(s) {
