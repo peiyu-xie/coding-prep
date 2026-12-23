@@ -131,18 +131,109 @@ f"{name} {n}"                    # -> 'TIMEOUT 1'
 
 ## Bits
 
+`n` is the bit position, counted from 0 at the right. None of these change `reg` unless you assign the result: `reg |= 1 << n`.
+
+### One bit
+
+| Operation | Code | Why it works |
+|---|---|---|
+| Read | `(reg >> n) & 1` | move the bit to position 0, keep only it |
+| Set to 1 | `reg \| (1 << n)` | OR with 1 gives 1 |
+| Clear to 0 | `reg & ~(1 << n)` | AND with 0 gives 0 |
+| Toggle | `reg ^ (1 << n)` | XOR with 1 flips |
+| Write a value `v` (0 or 1) | `(reg & ~(1 << n)) \| (v << n)` | clear first, then OR in `v` |
+| Is it set? | `bool(reg & (1 << n))` | non-zero means set |
+
 ```python
-reg = 0x2104
-(reg >> 13) & 1                  # -> 1                  bit 13
-(reg >> 4) & ((1 << 6) - 1)      # -> 16                 bits [9:4]: width = 9 - 4 + 1
-(0b1011).bit_length()            # -> 4
-bin(0xF0).count("1")             # -> 4                  popcount (int.bit_count() in 3.10+)
-x = 0x12345678
-((x >> 24) & 0xFF) | ((x >> 8) & 0xFF00) | ((x << 8) & 0xFF0000) | ((x << 24) & 0xFF000000)   # -> 2018915346
-hex(2018915346)                  # -> '0x78563412'       byte swap
+reg = 0b1010
+(reg >> 3) & 1                   # -> 1                  read bit 3
+(reg >> 2) & 1                   # -> 0                  read bit 2
+bin(reg | (1 << 0))              # -> '0b1011'           set bit 0
+bin(reg & ~(1 << 1))             # -> '0b1000'           clear bit 1
+bin(reg ^ (1 << 3))              # -> '0b10'             toggle bit 3
+bin((reg & ~(1 << 2)) | (1 << 2))   # -> '0b1110'        write 1 to bit 2
 ```
 
-Mask for `w` bits: `(1 << w) - 1`. Field `msb:lsb`: `(reg >> lsb) & ((1 << (msb - lsb + 1)) - 1)`.
+### A field of several bits
+
+A field `[msb:lsb]` has width `msb - lsb + 1`, and the mask for `w` bits is `(1 << w) - 1`.
+
+```python
+def get_field(reg, msb, lsb):
+    mask = (1 << (msb - lsb + 1)) - 1
+    return (reg >> lsb) & mask
+
+def set_field(reg, msb, lsb, value):
+    mask = (1 << (msb - lsb + 1)) - 1
+    return (reg & ~(mask << lsb)) | ((value & mask) << lsb)
+
+get_field(0x2104, 9, 4)          # -> 16                 bits [9:4]
+hex(set_field(0x2104, 9, 4, 4))  # -> '0x2044'           only that field changes
+hex(set_field(0xFFFF, 7, 4, 0))  # -> '0xff0f'
+```
+
+This is a **read-modify-write**: read the register, change one field, write it all back. `value & mask` stops an oversized value from spilling into the next field.
+
+### Several bits at once with a mask
+
+```python
+reg, mask = 0b11001010, 0b00001111
+bin(reg & mask)                  # -> '0b1010'           keep only the masked bits
+bin(reg | mask)                  # -> '0b11001111'       set them all
+bin(reg & ~mask)                 # -> '0b11000000'       clear them all
+bin(reg ^ mask)                  # -> '0b11000101'       toggle them all
+(reg & mask) == mask             # -> False              are ALL of them set?
+(reg & mask) != 0                # -> True               is ANY of them set?
+```
+
+### Compare, count and find
+
+```python
+expected, actual = 0b1100, 0b1010
+diff = expected ^ actual         # XOR: 1 wherever the two differ
+bin(diff)                        # -> '0b110'
+[n for n in range(4) if (diff >> n) & 1]   # -> [1, 2]   which bits differ
+
+bin(0xF0).count("1")             # -> 4                  count set bits (int.bit_count() in 3.10+)
+bin(0b1011).count("1") % 2       # -> 1                  parity: 1 means an odd number of 1s
+(0b1011).bit_length()            # -> 4                  highest set bit is bit_length() - 1
+x = 0b10100
+x & -x                           # -> 4                  keep only the lowest set bit
+bin(x & (x - 1))                 # -> '0b10000'          clear the lowest set bit
+x = 64
+x > 0 and x & (x - 1) == 0       # -> True               is it a power of 2?
+```
+
+### Fixed width: invert, shift, rotate, sign
+
+Python ints never overflow, so mask the result to get 32-bit behaviour.
+
+```python
+M32 = 0xFFFFFFFF
+~0x0F                            # -> -16                probably not what you want
+hex(~0x0F & M32)                 # -> '0xfffffff0'       32-bit invert
+hex((0x80000001 << 1) & M32)     # -> '0x2'              the top bit falls off
+
+def rotate_left(x, n, width=32):
+    n %= width
+    return ((x << n) | (x >> (width - n))) & ((1 << width) - 1)
+
+hex(rotate_left(0x80000001, 1))  # -> '0x3'              the top bit comes back in
+
+def to_signed(x, width):
+    return x - (1 << width) if (x >> (width - 1)) & 1 else x
+
+to_signed(0xFF, 8), to_signed(0x7F, 8)   # -> (-1, 127)
+
+x = 0x12345678
+hex(int.from_bytes(x.to_bytes(4, "little"), "big"))   # -> '0x78563412'   byte swap
+```
+
+### Traps
+
+- **Comparisons:** in Python `x & (x - 1) == 0` means `(x & (x - 1)) == 0`. In **C** it means `x & ((x - 1) == 0)`, so always add the parentheses there.
+- **`1 << n + 1`** means `1 << (n + 1)`: `+` and `-` are done before shifts. A mask needs its parentheses: `(1 << w) - 1`.
+- **`and` is not `&`:** `and` / `or` / `not` work on truth values, `&` / `|` / `~` on bits.
 
 ## Files
 

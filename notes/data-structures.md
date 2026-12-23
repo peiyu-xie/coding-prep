@@ -12,7 +12,8 @@ The containers that come up in interview-style Python: what each is for, the ope
 | "Have I seen this?" / remove duplicates | `set` | O(1) average membership |
 | Count things | `collections.Counter` | Counting built in, `most_common()` |
 | Group things by a key | `collections.defaultdict(list)` | No "is the key there yet?" check |
-| A queue (add at one end, take from the other) | `collections.deque` | O(1) at both ends |
+| The most recent item first (stack, LIFO) | `list` with `append` / `pop` | O(1) at the end |
+| The oldest item first (queue, FIFO) | `collections.deque` with `append` / `popleft` | O(1) at both ends |
 | Always get the smallest (or top k) | `heapq` on a list | O(log n) push and pop |
 | A sorted list you search or insert into | `bisect` on a list | O(log n) search |
 | Raw bits of a register | `int` | Unlimited width, bitwise operators |
@@ -210,6 +211,136 @@ list(last3)                  # -> [2, 3, 4]
 
 Use it for breadth-first search, a FIFO model, or "the last N log lines".
 
+## Stack (LIFO)
+
+**Last in, first out.** Python has no stack type: use a plain `list` and only touch its **end**. Every operation is O(1).
+
+| Operation | Code |
+|---|---|
+| Create | `stack = []` |
+| Push | `stack.append(x)` |
+| Pop: remove and return the top | `stack.pop()` |
+| Peek: look without removing | `stack[-1]` |
+| Is it empty? | `not stack` |
+
+```python
+stack = []
+stack.append("a")
+stack.append("b")
+stack.append("c")
+stack[-1]                    # -> 'c'           peek: still on the stack
+stack.pop()                  # -> 'c'
+stack.pop()                  # -> 'b'
+stack                        # -> ['a']
+len(stack)                   # -> 1
+```
+
+**Gotcha: an empty stack.** `stack.pop()` and `stack[-1]` both raise `IndexError`. Check first; `and` stops before the second part runs:
+
+```python
+stack = []
+bool(stack and stack[-1] == "a")   # -> False    no crash
+```
+
+**Pattern: undo.** It always removes the most recent action:
+
+```python
+history = []
+for action in ["type A", "type B", "undo", "type C"]:
+    if action != "undo":
+        history.append(action)
+    elif history:
+        history.pop()
+history                      # -> ['type A', 'type C']
+```
+
+Use it for matching brackets, undo, depth-first search, and nested begin/end pairs. When the input ends, ask what a **non-empty** stack means: usually something was opened and never closed.
+
+## Queue (FIFO)
+
+**First in, first out.** Use `collections.deque`: add on the right, take from the left. Both are O(1).
+
+| Operation | Code |
+|---|---|
+| Create | `q = deque()` |
+| Push | `q.append(x)` |
+| Pop: remove and return the oldest | `q.popleft()` |
+| Peek at the oldest | `q[0]` |
+| Is it empty? | `not q` |
+
+```python
+from collections import deque
+
+q = deque()
+q.append("a")
+q.append("b")
+q.append("c")
+q[0]                         # -> 'a'           oldest, still in the queue
+q.popleft()                  # -> 'a'
+q.popleft()                  # -> 'b'
+list(q)                      # -> ['c']
+```
+
+**Gotchas**
+- `q.pop()` takes from the **right**, which makes it a stack. A FIFO needs `popleft()`.
+- `popleft()` on an empty deque raises `IndexError`.
+- Don't use a list with `pop(0)`: every remaining item shifts, so it's O(n).
+- `deque(maxlen=n)` **drops the oldest item silently** when full. A hardware FIFO refuses the write instead.
+
+**A FIFO that behaves like hardware**, with a fixed depth and full/empty flags:
+
+```python
+class Fifo:
+    def __init__(self, depth):
+        self.depth = depth
+        self.items = deque()
+
+    def full(self):
+        return len(self.items) == self.depth
+
+    def empty(self):
+        return not self.items
+
+    def push(self, x):
+        if self.full():
+            return False         # overflow: refuse the write
+        self.items.append(x)
+        return True
+
+    def pop(self):
+        if self.empty():
+            return None          # underflow: nothing to read
+        return self.items.popleft()
+
+f = Fifo(depth=2)
+f.push(10), f.push(20), f.push(30)   # -> (True, True, False)    third write refused
+f.full()                     # -> True
+f.pop(), f.pop(), f.pop()    # -> (10, 20, None)
+f.empty()                    # -> True
+```
+
+**Pattern: checking a FIFO.** Push each value you send into a reference queue, and compare every output with the oldest one:
+
+```python
+expected = deque([1, 2, 3])          # what was sent, in order
+errors = []
+for got in [1, 9, 3]:                # what came out
+    want = expected.popleft()
+    if got != want:
+        errors.append((want, got))
+errors                       # -> [(2, 9)]
+len(expected)                # -> 0             leftovers would be missing outputs
+```
+
+| | Stack | Queue |
+|---|---|---|
+| Order | last in, first out | first in, first out |
+| Type | `list` | `collections.deque` |
+| Add | `append(x)` | `append(x)` |
+| Remove | `pop()` | `popleft()` |
+| Next out | `stack[-1]` | `q[0]` |
+| Typical use | brackets, undo, depth-first search | buffers, scoreboards, breadth-first search |
+
 ## heapq
 
 A **min-heap** stored in a plain list: the smallest item is always at index 0.
@@ -259,6 +390,8 @@ bin(0xF0).count("1")         # -> 4             popcount
 ```
 
 **Gotcha:** `~x` is `-x - 1` because ints are unbounded. To invert a 32-bit register, mask it: `~x & 0xFFFFFFFF`.
+
+The full list of bit and field operations is on the [Functions page](#/notes/functions/bits).
 
 ## bytes and bytearray
 
