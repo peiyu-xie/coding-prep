@@ -397,5 +397,57 @@
     "body": "### Which is faster for 1 GB, and why?\nThe table: one lookup per byte instead of 8 shift-and-mask steps. Both are O(n), but the constant is smaller. For a tiny buffer used once, building the table costs more than it saves.\n\n### How would you write the table version in C?\n```c\n#include <stddef.h>\n#include <stdint.h>\n\nstatic uint8_t table[256];\n\nvoid build_table(void) {\n    for (int v = 1; v < 256; v++)\n        table[v] = (v & 1) + table[v >> 1];\n}\n\nuint64_t count_bits(const uint8_t *buf, size_t len) {\n    uint64_t total = 0;\n    for (size_t i = 0; i < len; i++)\n        total += table[buf[i]];\n    return total;\n}\n```\n`table[v]` is the lowest bit of `v` plus the count for `v >> 1`, which is already filled in. Use a 64-bit total: 1 GB can hold about 8.6 billion set bits, more than 32 bits can store.\n\n### Can it go faster still?\nProcess more than one byte at a time. In C, compilers offer a popcount built-in for 64-bit words. In Python 3.10+, `int.from_bytes(buf, \"big\").bit_count()` does the whole buffer in one call.\n\n### Why report bytes that aren't 0x00 or 0xFF?\nIf memory was filled with all zeros or all ones, any other byte shows bits that flipped. Reporting the offset as well tells you where."
    }
   ]
+ },
+ {
+  "id": "q22",
+  "number": 22,
+  "title": "Valid parentheses",
+  "difficulty": "Easy",
+  "topic": "Stack",
+  "source": "Reported",
+  "status": "solved",
+  "date": "2026-12-23",
+  "time": "O(n)",
+  "space": "O(n)",
+  "tags": [
+   "stack",
+   "list append/pop",
+   "short-circuit and",
+   "edge cases"
+  ],
+  "sections": [
+   {
+    "title": "Question",
+    "body": "Given a string of `()[]{}` and other characters, return whether the brackets are balanced. Other characters are ignored.\n\n```\n\"{[()]}x(y)\" -> True     \"([)]\" -> False     \"((\" -> False     \"\" -> True\n```"
+   },
+   {
+    "title": "My Answer",
+    "body": "```python\ndef is_left_parenthese(char):\n    if char == '(' or char == '{' or char == '[':\n        return True\n    return False\n\ndef is_right_parenthese(char):\n    if char == ')' or char == '}' or char == ']':\n        return True\n    return False\n\ndef is_a_set(left, right):\n    if left == '(' and right ==')' or left == '[' and right ==']' or left == '{' and right =='}':\n        return True\n    return False\n\ndef valid_parentheses(text):\n    stack = []\n    for char in text:\n        if not is_right_parenthese(char) and not is_left_parenthese(char):\n            continue\n        elif is_left_parenthese(char):\n            stack.append(char)\n        elif stack and is_right_parenthese(char) and is_a_set(stack[-1], char):\n            stack.pop()\n        else:\n            return False\n    if len(stack) > 0:\n        return False\n    return True\n\ntext = \"((\"\nprint( valid_parentheses(text) )\n```\n\nTested on 11 strings, including `\")\"`, `\"())\"`, `\"}{\"`, `\"(()\"` and a string with no brackets. Written from a blank file, 2 rounds."
+   },
+   {
+    "title": "Line by Line",
+    "body": "### Why a stack\n\nA closing bracket must match the **most recent** opening bracket that is still open. \"Most recent first\" is exactly what a stack gives: last in, first out. In Python a stack is a plain **list** used only at its end.\n\n| Operation | Code |\n|---|---|\n| push | `stack.append(char)` |\n| look at the top | `stack[-1]` |\n| pop | `stack.pop()` |\n| is it empty? | `not stack` |\n\n### The helper functions\n\n```python\ndef is_a_set(left, right):\n    if left == '(' and right ==')' or left == '[' and right ==']' or left == '{' and right =='}':\n```\n\n`and` is evaluated before `or`, so this reads as three separate pairs even without parentheses. Adding them would make it clearer.\n\n### The main loop\n\n```python\nfor char in text:\n    if not is_right_parenthese(char) and not is_left_parenthese(char):\n        continue\n    elif is_left_parenthese(char):\n        stack.append(char)\n    elif stack and is_right_parenthese(char) and is_a_set(stack[-1], char):\n        stack.pop()\n    else:\n        return False\n```\n\n1. **Not a bracket:** skip it.\n2. **Opening bracket:** push it and wait for its partner.\n3. **Closing bracket that matches the top:** pop the partner off.\n4. **Anything else:** a closing bracket with nothing open, or the wrong type. The answer is already `False`, so return at once.\n\n`stack and ... stack[-1]` relies on **short-circuiting**: when the stack is empty, `and` stops there and `stack[-1]` never runs. Without the `stack` check, `\")\"` raises `IndexError`.\n\n### After the loop\n\n```python\nif len(stack) > 0:\n    return False\nreturn True\n```\n\nAnything left on the stack was opened and never closed, as in `\"((\"`. The shorter form is `return not stack`.\n\n### Trace: \"([)]\"\n\n| `char` | Action | `stack` after |\n|---|---|---|\n| `(` | push | `['(']` |\n| `[` | push | `['(', '[']` |\n| `)` | top is `[`, no match | return `False` |\n\nCounting brackets would get this wrong: there is one of each, but they close in the wrong order."
+   },
+   {
+    "title": "Clean Version",
+    "body": "```python\nPAIRS = {\")\": \"(\", \"]\": \"[\", \"}\": \"{\"}      # closer -> opener\n\n\ndef first_unmatched(text):\n    \"\"\"Index of the first unmatched bracket, or -1 if balanced.\"\"\"\n    stack = []                              # (opener, index)\n    for i, char in enumerate(text):\n        if char in PAIRS.values():\n            stack.append((char, i))\n        elif char in PAIRS:\n            if not stack or stack[-1][0] != PAIRS[char]:\n                return i\n            stack.pop()\n    return stack[0][1] if stack else -1\n\n\ndef is_valid(text):\n    return first_unmatched(text) == -1\n```"
+   },
+   {
+    "title": "Complexity",
+    "body": "- **Time:** O(n). Each character is looked at once, and each bracket is pushed and popped at most once.\n- **Space:** O(n) in the worst case, when every character is an opening bracket."
+   },
+   {
+    "title": "Mistakes I Made",
+    "body": "1. **Returned `True` without checking the stack at the end,** so `\"((\"` passed.\n2. **Read `stack[-1]` on an empty stack,** so `\")\"` crashed with `IndexError`.\n3. **Called the function without printing the result,** which hid both failures."
+   },
+   {
+    "title": "Tips",
+    "body": "- Before `stack[-1]` or `stack.pop()`, ask: can the stack be empty here?\n- After the loop, ask: what does a non-empty stack mean?\n- Test the smallest failing inputs first: `\")\"` and `\"(\"`.\n- A dict from closer to opener replaces the chain of comparisons."
+   },
+   {
+    "title": "Follow-ups",
+    "body": "### Return the index of the first unmatched bracket, or -1.\nPush `(char, index)` instead of just `char`. On a bad closing bracket, return its index. At the end, if the stack isn't empty, return the index stored at the bottom, `stack[0][1]`. See `first_unmatched`.\n\n### Can you use less memory if there is only one bracket type?\nYes. A counter is enough: add 1 for `(`, subtract 1 for `)`, fail if it goes below 0, and check that it ends at 0. That is O(1) space. With several types you need the stack, because the order matters.\n\n### Where does this appear in validation work?\nAnywhere things must open and close in order, such as checking that every `begin` in a log has its matching `end`."
+   }
+  ]
  }
 ]
