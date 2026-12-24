@@ -15,7 +15,7 @@ A small static site that records the coding questions I've practiced: the questi
 
 ## Reference pages
 
-`notes/data-structures.md` and `notes/functions.md` are Python cheat sheets, shown at `#/notes/data-structures` and `#/notes/functions`. Edit the markdown and push; no build step. Each `## ` heading becomes a card and a link at the top of the page. To add another page, add its file to `notes/` and its name to `NOTES` in `app.js`.
+The Python reference pages are [Data Structures](notes/data-structures.md), [Functions](notes/functions.md) and [Classes](notes/classes.md). Each is available at `#/notes/<filename without extension>`. Edit the Markdown and push to update the page. Each `## ` heading becomes a card and a link at the top. To add a page, put the file in `notes/`, register it in `NOTES` in `app.js` and add a navigation link in `index.html`.
 
 ## Run locally
 

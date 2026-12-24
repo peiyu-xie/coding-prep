@@ -138,6 +138,52 @@
   ]
  },
  {
+  "id": "q04",
+  "number": 4,
+  "title": "Find the stuck bits",
+  "difficulty": "Medium",
+  "topic": "Bits & registers",
+  "source": "Validation-style",
+  "status": "review",
+  "time": "O(n)",
+  "space": "O(1)",
+  "tags": [
+   "bit masking",
+   "memory test",
+   "stuck-at faults"
+  ],
+  "sections": [
+   {
+    "title": "Question",
+    "body": "Each memory record contains `(address, expected, actual)` with 32-bit data. Return two lists of **bit positions** in ascending order, starting at bit 0.\n\n- **Stuck at 0** means we tried writing 1 at least once and every attempt to write 1 read back 0.\n- **Stuck at 1** means we tried writing 0 at least once and every attempt to write 0 read back 1.\n\n```python\nrecords = [(0x00, 0xFFFF_FFFF, 0xFFFF_FFF7),\n           (0x04, 0x0000_0008, 0x0001_0000),\n           (0x08, 0x0000_0000, 0x0001_0000),\n           (0x0C, 0x5555_5555, 0x5555_5555)]\nstuck_bits(records)  # ([3], [16])\n```"
+   },
+   {
+    "title": "Line by Line",
+    "body": "**Track what you tried and what succeeded.** One successful write of a value rules out being stuck at the opposite value under this definition.\n\n| Bit | When tested | Readback | Conclusion |\n|---|---|---|---|\n| 3 | Write 1 at 0x00 and 0x04 | 0 both times | Stuck at 0 |\n| 16 | Write 0 at 0x04 and 0x08 | 1 both times | Stuck at 1 |\n\n1. `|=` remembers every bit position where a condition has ever been true.\n2. `expected & actual` marks successful ones. `zeros & ~actual` marks successful zeros.\n3. Keep positions that were tried but never successful. Convert the two masks into lists using `1 << i`."
+   },
+   {
+    "title": "Clean Version",
+    "body": "```python\ndef stuck_bits(records):\n    mask = 0xFFFF_FFFF\n    tried1 = tried0 = ok1 = ok0 = 0\n\n    for _, expected, actual in records:\n        zeros = (~expected) & mask\n        tried1 |= expected\n        tried0 |= zeros\n        ok1 |= expected & actual\n        ok0 |= zeros & (~actual)\n\n    stuck0 = tried1 & (~ok1)\n    stuck1 = tried0 & (~ok0)\n\n    def positions(bits):\n        return [i for i in range(32) if bits & (1 << i)]\n\n    return positions(stuck0), positions(stuck1)\n```"
+   },
+   {
+    "title": "Complexity",
+    "body": "**O(n) time and O(1) extra space** for 32-bit words. One scan processes all 32 bits in parallel. Extracting both lists takes two fixed 32-step scans."
+   },
+   {
+    "title": "Tips",
+    "body": "**Say it aloud.** “Bit 3 is the mask `0x8`. We tried writing a one there twice. Neither readback contained that bit, so it stays in the stuck-at-zero list.”\n\nFor a simpler first approach, check one bit at a time. Count attempts and successes for each value. Report a bit only when attempts are positive and successes are zero."
+   },
+   {
+    "title": "Mistakes to Avoid",
+    "body": "- `expected ^ actual` detects a mismatch on one read. A later successful read can rule out a stuck bit.\n- A bit never tested with 1 cannot be labeled stuck at 0. Empty input gives `([], [])`.\n- Python's bitwise complement extends beyond 32 bits. Mask `~expected` to the intended word width."
+   },
+   {
+    "title": "Follow-ups",
+    "body": "### How do you distinguish a data bit fault from an address fault?\nFirst write walking ones and walking zeros to a fixed address, then repeat at several addresses. A failure that follows one bit position across addresses suggests a data-line issue. For address aliasing, fill different addresses with distinct tags before reading any back. If a later write overwrites an earlier address, investigate address decoding.\n\n### Why ignore the address in the code?\nThe question aggregates observations across all records. To locate a bad memory cell, keep a separate set of masks per address. That costs O(a) space for `a` distinct addresses.\n\n### What if a bit always reads the opposite of what was written?\nIt can appear in both lists under the given rules. That suggests inversion or a test setup issue. A physically stuck line would read a constant value regardless of the written value.\n\n### What would disprove a stuck-at-0 candidate?\nWrite 1 twice and read 0 then 1. The second attempt succeeded, so the bit failed intermittently and must be removed from the stuck-at-0 list."
+   }
+  ]
+ },
+ {
   "id": "q06",
   "number": 6,
   "title": "Count error types in a log",
@@ -290,6 +336,52 @@
    {
     "title": "Follow-ups",
     "body": "### What if a value contains \"=\" itself, like msg=a=b?\n`split(\"=\", 1)` cuts only at the first `=`, giving `key = \"msg\"` and `value = \"a=b\"`. Plain `split(\"=\")` would give three parts and the unpacking `key, value = ...` would raise `ValueError: too many values to unpack`.\n\n### What if the same key appears twice on one line?\nThe later value overwrites the earlier one, because a dict holds one value per key. To keep both, store a list per key: `fields.setdefault(key, []).append(value)`.\n\n### Why not use a regex?\n`re.findall(r\"(\\w+)=(\\S+)\", line)` returns `[('addr', '0x00A0'), ('bank', '2')]` in one call, which is shorter when the pairs can appear anywhere in the line. For this fixed format, `split` is easier to get right live and easier to explain.\n\n### What if there are no ECC errors at all?\n`addrs` is empty and `min(addrs)` raises `ValueError`. Use `min(addrs, default=None)` and print \"no ECC errors\" when the result is `None`.\n\n### How would you handle a value like 0X1F or a negative number like -5?\nNormalize case first (`value.lower().startswith(\"0x\")`), and for signed decimals try `int(value)` inside `try` / `except ValueError` instead of `isdigit()`, since `\"-5\".isdigit()` is `False`."
+   }
+  ]
+ },
+ {
+  "id": "q11",
+  "number": 11,
+  "title": "Error-rate alarm",
+  "difficulty": "Medium",
+  "topic": "Logs & parsing",
+  "source": "Validation-style",
+  "status": "review",
+  "time": "O(n)",
+  "space": "O(1)",
+  "tags": [
+   "sliding window",
+   "two pointers",
+   "timestamps"
+  ],
+  "sections": [
+   {
+    "title": "Question",
+    "body": "Given sorted error timestamps in seconds, return the **first error timestamp** that starts a window containing at least `N` errors in `W` seconds. Return `None` if there is no match. Assume positive W and N.\n\n**Include the start, exclude the end.** The window `[10, 15)` includes 10 and excludes 15.\n\n```python\ntimes = [1, 2, 10, 11, 12, 13, 30]\nfirst_burst(times, W=5, N=4)  # 10\nfirst_burst(times, W=5, N=5)  # None\n```"
+   },
+   {
+    "title": "Line by Line",
+    "body": "**Keep the oldest error that still fits.** Move `right` to each new error. While the gap is at least W, drop the oldest error by advancing `left`. Both ends count, so the number of errors is `right - left + 1`.\n\n| New error | Errors still in the window | Count |\n|---|---|---|\n| 1, then 2 | 1, 2 | 2 |\n| 10 | Drop both 1 and 2. Keep 10. | 1 |\n| 11 | 10, 11 | 2 |\n| 12 | 10, 11, 12 | 3 |\n| 13 | 10, 11, 12, 13 | 4 → return 10 |"
+   },
+   {
+    "title": "Clean Version",
+    "body": "```python\ndef first_burst(times, W, N):\n    left = 0\n    for right, t in enumerate(times):\n        while t - times[left] >= W:\n            left += 1\n        if right - left + 1 >= N:\n            return times[left]\n    return None\n```"
+   },
+   {
+    "title": "Complexity",
+    "body": "**O(n) time, O(1) extra space.** Each pointer only moves forward and takes at most n steps. The inner loop removes each old error once."
+   },
+   {
+    "title": "Tips",
+    "body": "**Say it aloud.** “When an error is too old for the current timestamp, it will also be too old for every later timestamp. I can discard it permanently.”\n\nCheck `[1, 6]` with W = 5 and N = 2. It returns `None`. Two simultaneous errors `[1, 1]` return `1`. Empty input returns `None`."
+   },
+   {
+    "title": "Mistakes to Avoid",
+    "body": "- Use `>= W` to evict an event exactly on the boundary.\n- Use `while` because one jump can expire several events.\n- Return `times[left]` for the window start. The alarm actually fires at `t`."
+   },
+   {
+    "title": "Follow-ups",
+    "body": "### Is there a shorter solution for a list?\nYes. If any N events fit, the first N consecutive events from that start fit. Compare just the first and last timestamps in each group.\n\n```python\ndef first_burst_fixed(times, W, N):\n    for i in range(len(times) - N + 1):\n        if times[i + N - 1] - times[i] < W:\n            return times[i]\n    return None\n```\n\n### What if the log is a stream?\nKeep the most recent N errors in `deque(maxlen=N)`. Append each time. Once full, check `q[-1] - q[0] < W` and return `q[0]` on the first match. This takes O(N) space.\n\n### Why is the answer 10 when a window could start at 9?\nThe example treats only error timestamps as candidate starts. Confirm that assumption. If arbitrary integer starts are allowed, 9 works because `[9, 14)` contains 10 through 13.\n\n### What if timestamps are unsorted?\nSort them first for O(n log n) time. For a live stream, ask how late events can arrive before finalizing an answer."
    }
   ]
  },
@@ -447,6 +539,53 @@
    {
     "title": "Follow-ups",
     "body": "### Return the index of the first unmatched bracket, or -1.\nPush `(char, index)` instead of just `char`. On a bad closing bracket, return its index. At the end, if the stack isn't empty, return the index stored at the bottom, `stack[0][1]`. See `first_unmatched`.\n\n### Can you use less memory if there is only one bracket type?\nYes. A counter is enough: add 1 for `(`, subtract 1 for `)`, fail if it goes below 0, and check that it ends at 0. That is O(1) space. With several types you need the stack, because the order matters.\n\n### Where does this appear in validation work?\nAnywhere things must open and close in order, such as checking that every `begin` in a log has its matching `end`."
+   }
+  ]
+ },
+ {
+  "id": "q23",
+  "number": 23,
+  "title": "Two Sum variants",
+  "difficulty": "Medium",
+  "topic": "Arrays & hashing",
+  "source": "Reported",
+  "status": "review",
+  "time": "O(n)",
+  "space": "O(n)",
+  "tags": [
+   "dictionary",
+   "Counter",
+   "duplicates",
+   "two pointers"
+  ],
+  "sections": [
+   {
+    "title": "Question",
+    "body": "**First ask what counts as a pair.** The same three ones can give you one answer, three index pairs, or one unique value pair.\n\n| Goal | Input | Return |\n|---|---|---|\n| Find two distinct indices with a target sum | `[2, 7, 11, 15]`, target 9 | `[0, 1]` or `None` if absent |\n| Count every index pair `i < j` with a target sum | `[1, 1, 1]`, target 2 | `3` |\n| Count unique unordered value pairs with absolute difference `k` | `[3, 1, 4, 1, 5]`, k = 2 | `2` for (1, 3) and (3, 5) |"
+   },
+   {
+    "title": "Line by Line",
+    "body": "1. **Find indices.** At 7, look for `9 - 7 = 2` among earlier numbers. The dictionary holds `{2: 0}`, so return `[0, 1]`.\n2. **Count indices.** Each new 1 can pair with every previous 1. The three steps add 0, 1 and 2. Store a frequency instead of an index.\n3. **Count values.** Visit each distinct `x` once. For positive `k`, look only for `x + k`. For zero, the same value must appear at two different indices."
+   },
+   {
+    "title": "Clean Version",
+    "body": "```python\nfrom collections import Counter\n\ndef two_sum(nums, target):\n    seen = {}\n    for i, x in enumerate(nums):\n        need = target - x\n        if need in seen:\n            return [seen[need], i]\n        seen[x] = i\n    return None\n\n\ndef count_pairs(nums, target):\n    freq = {}\n    total = 0\n    for x in nums:\n        total += freq.get(target - x, 0)\n        freq[x] = freq.get(x, 0) + 1\n    return total\n\n\ndef count_diff(nums, k):\n    if k < 0:\n        return 0\n    freq = Counter(nums)\n    if k == 0:\n        return sum(count >= 2 for count in freq.values())\n    return sum(x + k in freq for x in freq)\n```"
+   },
+   {
+    "title": "Complexity",
+    "body": "Each function takes **O(n) expected time** and **O(u) space** for `u` distinct values. Dictionary lookups take O(1) on average."
+   },
+   {
+    "title": "Tips",
+    "body": "**Say it aloud.** “Before processing index i, my dictionary contains only earlier elements. That prevents reusing the current element and counts each pair once.”\n\nPython adds `True` as 1 and `False` as 0, so `sum(condition for ...)` counts matches."
+   },
+   {
+    "title": "Mistakes to Avoid",
+    "body": "- Inserting first lets a lone `3` pair with itself for target 6.\n- `if seen.get(need)` misses index 0. Use `if need in seen`.\n- A set loses duplicate counts. For `[1, 1, 1]`, target 2 gives three index pairs, while difference 0 gives one value pair."
+   },
+   {
+    "title": "Follow-ups",
+    "body": "### What changes if the input is already sorted?\nFor sums, place pointers at opposite ends. Move left forward if the sum is too small, or right backward if too large. On equality, return the indices. This takes O(n) time and O(1) extra space.\n\n### How do you count all pairs in sorted input?\nOn a match with different values, multiply the lengths of the two equal-value runs and skip both runs. If the endpoints are equal, all remaining values match each other. Add `m * (m - 1) // 2` for the remaining `m` elements and stop.\n\n### How do sorted differences work?\nStart at `i = 0`, `j = 1`. If the gap is too small, advance j. If too large, advance i. On a match, count once and skip duplicates of both values. Keep j ahead of i. For k = 0, count runs of length at least two.\n\n### What if I sort an unsorted list?\nSorting takes O(n log n). Keep original indices with the values if you need to return them."
    }
   ]
  }

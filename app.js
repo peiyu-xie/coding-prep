@@ -6,7 +6,7 @@
   var DIFF_ORDER = { Easy: 0, Medium: 1, Hard: 2 };
   var STATUS_LABEL = { solved: "Solved", review: "Needs review", todo: "To do" };
   // Section order on a problem page; anything else follows in file order.
-  var SECTION_ORDER = ["question", "my answer", "line by line", "clean version", "complexity", "tips", "mistakes i made", "follow-ups"];
+  var SECTION_ORDER = ["question", "my answer", "line by line", "clean version", "complexity", "tips", "mistakes i made", "mistakes to avoid", "follow-ups"];
 
   // ---------- helpers ----------
   function esc(s) {
@@ -257,7 +257,8 @@
   // ---------- reference notes (notes/<slug>.md) ----------
   var NOTES = {
     "data-structures": "Python Data Structures",
-    "functions": "Common Python Functions"
+    "functions": "Common Python Functions",
+    "classes": "Python Classes"
   };
   var noteCache = {};
 
@@ -278,7 +279,7 @@
         var h = (nl < 0 ? part : part.slice(0, nl)).trim();
         return { title: h, id: slug(h), body: nl < 0 ? "" : part.slice(nl + 1) };
       });
-      var other = Object.keys(NOTES).filter(function (k) { return k !== name; })[0];
+      var others = Object.keys(NOTES).filter(function (k) { return k !== name; });
       app.innerHTML =
         '<p class="crumbs"><a href="#/">Problems</a> / Reference</p>' +
         '<h1 class="detail-title">' + esc(title) + "</h1>" +
@@ -289,7 +290,9 @@
         secs.map(function (s) {
           return '<section class="section note" id="sec-' + s.id + '"><h2>' + esc(s.title) + "</h2>" + md(s.body) + "</section>";
         }).join("") +
-        '<nav class="pager"><span></span><a href="#/notes/' + other + '">' + esc(NOTES[other]) + " →</a></nav>";
+        '<nav class="pager" aria-label="Other reference pages">' + others.map(function (k) {
+          return '<a href="#/notes/' + k + '">' + esc(NOTES[k]) + ' →</a>';
+        }).join("") + '</nav>';
       decorateCode();
       var target = anchor && document.getElementById("sec-" + anchor);
       if (target) target.scrollIntoView(); else window.scrollTo(0, 0);

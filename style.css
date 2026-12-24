@@ -250,17 +250,25 @@ details.followup > div { padding: 0 14px 6px; }
 .section.note { scroll-margin-top: 70px; }
 .section.note > h2 { font-size: 17px; text-transform: none; letter-spacing: 0; color: var(--text); }
 
+@media (max-width: 760px) {
+  .topnav .gh, .topnav .wide { display: none; }
+}
+
 @media (max-width: 640px) {
   .stats { grid-template-columns: repeat(2, 1fr); }
   .topnav { gap: 10px; font-size: 13px; }
   .brand { font-size: 14px; white-space: nowrap; gap: 8px; }
   .topnav a:first-child { display: none; }   /* the logo already links home */
-  .topnav .wide, .topnav .gh { display: none; }
   .hero h1, .detail-title { font-size: 22px; }
   .section { padding: 2px 14px 10px; }
   .count { margin-left: 0; width: 100%; }
 }
 
-@media (max-width: 430px) {
+@media (max-width: 530px) {
   .brand-text { display: none; }   /* keep the </> logo; room for the nav */
+}
+
+@media (max-width: 385px) {
+  .topbar-inner { padding-inline: 8px; gap: 6px; }
+  .topnav { gap: 6px; font-size: 12px; flex-wrap: wrap; }
 }
